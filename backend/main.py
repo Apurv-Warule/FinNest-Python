@@ -349,6 +349,7 @@ def calculate_analytics(state):
             "expense_total": 0,
             "income_total": 0,
             "transfer_total": 0,
+            "net_cash_flow": 0,
             "average_expense": 0,
             "category_expenses": [],
             "monthly_expenses": []
@@ -384,10 +385,32 @@ def calculate_analytics(state):
         transaction_types == "transfer", "amount"
     ].to_numpy(dtype=float)
 
+    saving_values = table.loc[
+        transaction_types == "saving", "amount"
+    ].to_numpy(dtype=float)
+
+    investment_values = table.loc[
+        transaction_types == "investment", "amount"
+    ].to_numpy(dtype=float)
+
+    loan_values = table.loc[
+        transaction_types == "loan", "amount"
+    ].to_numpy(dtype=float)
+
     # NumPy performs these basic numeric calculations.
     expense_total = float(np.sum(expense_values))
     income_total = float(np.sum(income_values))
     transfer_total = float(np.sum(transfer_values))
+
+    # Net cash flow is based on real transactions, never the budget limit.
+    # Internal transfers are excluded to avoid counting the same money twice.
+    net_cash_flow = (
+        income_total
+        - expense_total
+        - float(np.sum(saving_values))
+        - float(np.sum(investment_values))
+        - float(np.sum(loan_values))
+    )
 
     if len(expense_values) > 0:
         average_expense = float(np.mean(expense_values))
@@ -440,6 +463,7 @@ def calculate_analytics(state):
         "expense_total": expense_total,
         "income_total": income_total,
         "transfer_total": transfer_total,
+        "net_cash_flow": net_cash_flow,
         "average_expense": average_expense,
         "category_expenses": category_expenses,
         "monthly_expenses": monthly_expenses
