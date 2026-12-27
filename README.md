@@ -119,3 +119,7 @@ Real financial information is stored in backend/data. This folder is excluded by
 Read backend/main.py from top to bottom. Start with profile_id_from_email(), read_json_file(), write_json_safely(), create_backup(), restore_backup(), calculate_analytics(), FinNestRequestHandler and run_server().
 
 Code comments are intentionally detailed for learning. They can be shortened after the project is understood.
+
+## Monthly budget behaviour
+
+Each workspace keeps a separate budget for each selected month (`YYYY-MM`). A saved amount applies only to that month; older saved workspaces continue using their existing base budget as a fallback until a month is edited. Changing a budget does not create an income or expense transaction and does not alter net cash flow. Net cash flow is calculated from recorded income and outflows, independently of the budget limit.
