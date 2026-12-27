@@ -24,6 +24,7 @@ import hashlib
 import io
 import json
 import logging
+import math
 import threading
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -173,6 +174,27 @@ def validate_workspace_state(state):
 
             if not isinstance(value, list):
                 raise ValueError(list_name + " must be a list.")
+
+        # Monthly budgets are optional so older saved profiles remain valid.
+        # Each key must be YYYY-MM and each amount must be a finite,
+        # non-negative number. A budget is a limit, never a transaction.
+        monthly_budgets = space.get("monthlyBudgets", {})
+        if not isinstance(monthly_budgets, dict):
+            raise ValueError("monthlyBudgets must be an object.")
+
+        for month, amount in monthly_budgets.items():
+            try:
+                datetime.strptime(month, "%Y-%m")
+            except (TypeError, ValueError):
+                raise ValueError("Monthly budget keys must use YYYY-MM.") from None
+
+            if (
+                isinstance(amount, bool)
+                or not isinstance(amount, (int, float))
+                or not math.isfinite(float(amount))
+                or amount < 0
+            ):
+                raise ValueError("Monthly budget amounts must be finite non-negative numbers.")
 
     return state
 
