@@ -23,6 +23,16 @@ class FinNestTests(unittest.TestCase):
     def test_empty_spaces_is_valid(self):
         self.assertEqual(main.validate_workspace_state({"spaces": []}), {"spaces": []})
 
+    def test_monthly_budgets_are_validated_and_preserved(self):
+        state = {"spaces": [{"monthlyBudgets": {"2026-12": 650, "2027-01": 0}}]}
+        self.assertEqual(main.validate_workspace_state(state), state)
+
+    def test_invalid_monthly_budget_is_rejected(self):
+        with self.assertRaises(ValueError):
+            main.validate_workspace_state({"spaces": [{"monthlyBudgets": {"2026-13": 650}}]})
+        with self.assertRaises(ValueError):
+            main.validate_workspace_state({"spaces": [{"monthlyBudgets": {"2026-12": -450}}]})
+
     def test_json_file_round_trip(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "sample.json"
