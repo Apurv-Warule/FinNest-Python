@@ -4,4 +4,4 @@ A local-first personal and family expense tracker with the original FinNest Reac
 
 Python dependencies are limited to **Pandas** and **NumPy**. The backend itself uses Python's standard library (`http.server`, `json`, `csv`, `pathlib`, `datetime`, `shutil`, `unittest`, and related modules).
 
-See `README.md` after the full project scaffold lands for complete setup instructions.
+The full setup instructions and learning guide are included below in this README.
