@@ -1,0 +1,20 @@
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Personal financial data must never be committed
+backend/data/
+*.temporary
+
+# Frontend generated files
+frontend/node_modules/
+frontend/dist/
+
+# Editor / operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
