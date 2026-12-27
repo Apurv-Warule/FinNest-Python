@@ -84,6 +84,20 @@ class FinNestTests(unittest.TestCase):
         self.assertEqual(report["expense_total"], 100)
         self.assertEqual(report["income_total"], 500)
         self.assertEqual(report["transfer_total"], 50)
+        self.assertEqual(report["net_cash_flow"], 400)
+
+    def test_budget_does_not_change_net_cash_flow(self):
+        sample = {"spaces": [{
+            "name": "Personal", "currency": "INR",
+            "monthlyBudgets": {"2026-12": 650},
+            "transactions": [
+                {"type": "income", "amount": 1000, "category": "Salary", "date": "2026-12-01"},
+                {"type": "expense", "amount": 1100, "category": "Food", "date": "2026-12-02"}
+            ]
+        }]}
+        report = main.calculate_analytics(sample)
+        self.assertEqual(report["net_cash_flow"], -100)
+        self.assertEqual(report["expense_total"], 1100)
 
 
 if __name__ == "__main__":
