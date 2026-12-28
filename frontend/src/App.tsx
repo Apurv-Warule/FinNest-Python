@@ -158,7 +158,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
         }
         cloudDirty.current=false;
         setCloudStatus("All changes synced");
-      }catch(error){setCloudStatus("Offline · will retry");console.warn("Cloud save will retry.",error);}
+      }catch(error){setCloudStatus("Offline · will retry");console.warn("Cloud save will retry.",error);window.setTimeout(()=>{if(cloudReady.current&&!syncConflict)setStore(v=>({...v,spaces:[...v.spaces]}));},10000);}
       finally{cloudBusy.current=false;}
     },700);
     return()=>window.clearTimeout(timer);
