@@ -149,6 +149,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
       if(cloudBusy.current||syncChoice||syncConflict)return;
       cloudBusy.current=true;
       try{
+        const syncedVersions:Record<string,number>={};
         for(const local of storeRef.current.spaces){
           let cloudId=local.cloudWorkspaceId||local.id;
           let version=cloudVersions.current[cloudId];
@@ -162,6 +163,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
           try{
             const saved=await apiRequest("/api/v1/workspaces/"+cloudId+"/state",{method:"PUT",body:JSON.stringify({expected_version:version,payload:{space:{...local,id:cloudId}}})});
             cloudVersions.current[cloudId]=Number(saved.version||version+1);
+            syncedVersions[cloudId]=cloudVersions.current[cloudId];
           }catch(error){
             if(error instanceof Error&&error.message.includes("409")){
               const latest=await apiRequest("/api/v1/workspaces/"+cloudId+"/state");
@@ -171,6 +173,14 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
             }
             throw error;
           }
+        }
+        if(Object.keys(syncedVersions).length){
+          suppressCloudPush.current=true;
+          setStore(v=>({...v,spaces:v.spaces.map(x=>{
+            const id=x.cloudWorkspaceId||x.id;
+            const version=syncedVersions[id];
+            return version?{...x,cloudWorkspaceId:id,cloudVersion:version}:x;
+          })}));
         }
         cloudDirty.current=false;
         setCloudStatus("All changes synced");
@@ -259,11 +269,11 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
     cloudVersions.current[c.cloudId]=c.version;
     if(choice==="cloud"&&c.remote){
       suppressCloudPush.current=true;
-      setStore(v=>({...v,spaces:v.spaces.map(x=>x.id===c.local.id?{...c.remote,id:c.local.id,cloudWorkspaceId:c.cloudId}:x)}));
+      setStore(v=>({...v,spaces:v.spaces.map(x=>x.id===c.local.id?{...c.remote,id:c.local.id,cloudWorkspaceId:c.cloudId,cloudVersion:c.version}:x)}));
       cloudDirty.current=false;
     }else{
       cloudDirty.current=true;
-      setStore(v=>({...v,spaces:[...v.spaces]}));
+      setStore(v=>({...v,spaces:v.spaces.map(x=>x.id===c.local.id?{...x,cloudWorkspaceId:c.cloudId,cloudVersion:c.version}:x)}));
     }
     setSyncConflict(null);setCloudStatus(choice==="cloud"?"Cloud version selected":"Local version will upload");
   }
