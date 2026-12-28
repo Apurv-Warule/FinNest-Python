@@ -1,6 +1,6 @@
 {
   "name": "finnest-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "FinNest offline-first Windows desktop application",
   "main": "main.cjs",
