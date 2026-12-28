@@ -209,11 +209,13 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
     try{
       const additions:Space[]=[];
       for(const local of storeRef.current.spaces){
-        const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:local.name,kind:local.kind,currency:local.currency||"INR",allow_duplicate_personal:true})});
+        const importedName=local.name+" (Local copy)";
+        const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:importedName,kind:local.kind,currency:local.currency||"INR",allow_duplicate_personal:true})});
         const remoteId=created.id;
-        const saved=await apiRequest("/api/v1/workspaces/"+remoteId+"/state",{method:"PUT",body:JSON.stringify({expected_version:Number(created.version||1),payload:{space:{...local,id:remoteId}}})});
+        const importedSpace={...local,id:remoteId,name:importedName};
+        const saved=await apiRequest("/api/v1/workspaces/"+remoteId+"/state",{method:"PUT",body:JSON.stringify({expected_version:Number(created.version||1),payload:{space:importedSpace}})});
         cloudVersions.current[remoteId]=Number(saved.version||2);
-        additions.push({...local,cloudWorkspaceId:remoteId});
+        additions.push({...local,name:importedName,cloudWorkspaceId:remoteId});
       }
       const combined=[...syncChoice.remote.map((x:any)=>x.space),...additions];
       syncChoice.remote.forEach((x:any)=>{cloudVersions.current[x.id]=x.version;});
