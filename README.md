@@ -34,7 +34,7 @@ The Python edition is a secure local client for the same FinNest account and clo
 - Financial data continues to be saved on this computer in JSON files, with browser recovery copies and local backups.
 - When online, local changes are sent to the authenticated FinNest API and stored in the existing Neon Postgres database.
 - The local app checks for cloud changes every 10 seconds while it is open. Changes made in the online app are pulled into the local copy.
-- If local and cloud data both exist on first connection, the app asks whether to use the cloud copy or upload the local workspaces separately. It does not silently overwrite either set.
+- The local app is an offline-first working copy, not a second cloud workspace. It links to the existing Personal workspace (and matching Family workspaces) by cloud workspace ID. If both local and cloud data changed while disconnected, it asks which version to keep; choosing this PC uploads into the existing cloud workspace instead of creating a “Local copy”.
 - Workspace updates use server-side version checks. If two devices edit the same workspace before syncing, the app asks which version to keep.
 - Offline edits remain saved locally and are retried automatically when the cloud connection returns.
 - If the cloud is unavailable when the app first opens, it retries account connection automatically every 10 seconds.
@@ -88,12 +88,12 @@ Open the Vite URL shown in the terminal (normally http://127.0.0.1:5173).
 1. The React app signs in through the same Neon Auth account as the online FinNest app.
 2. The browser loads the local profile from the Python JSON-file backend first, preserving offline access.
 3. The authenticated browser requests the user's cloud workspaces from the existing FinNest API.
-4. On first connection, if both local and cloud data exist, the user explicitly chooses which dataset to use or whether to upload local workspaces alongside the cloud workspaces.
-5. Local edits are saved to the Python JSON file and browser recovery copy, then sent to the cloud API after a short debounce.
+4. The local app links its saved workspace to the matching cloud workspace. If the cloud version advanced while this PC was offline, the user explicitly chooses the local or cloud version before continuing.
+5. Local edits are saved to the Python JSON file and browser recovery copy first, then sent to the same cloud workspace after a short debounce. The last synced cloud version is saved locally so offline edits can resume syncing after reconnecting.
 6. The API checks workspace membership and optimistic version numbers before saving to Neon Postgres.
 7. While the local app is open, it checks for cloud updates every 10 seconds and pulls newer workspace versions.
 8. If a workspace changes on both sides, the app pauses that workspace and asks whether to keep the cloud or local version.
-9. Offline API failures leave the local copy intact and are retried automatically.
+9. Offline API failures leave the local working data intact. The app retries its cloud connection every 10 seconds and uploads queued changes when the connection returns.
 10. The settings page can create a local backup, list snapshots, restore a selected snapshot and export transactions.
 
 
