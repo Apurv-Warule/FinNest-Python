@@ -72,6 +72,7 @@ def configure_user_storage() -> Path:
                     "Could not migrate legacy data from %s", legacy_dir
                 )
 
+    backend.PORT = int(os.environ.get("FINNEST_PORT", str(backend.PORT)))
     backend.DATA_FOLDER = data_dir
     backend.PROFILE_FOLDER = data_dir / "profiles"
     backend.BACKUP_FOLDER = data_dir / "backups"

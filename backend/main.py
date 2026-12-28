@@ -48,7 +48,7 @@ BACKUP_FOLDER = DATA_FOLDER / "backups"
 
 # The local server must not listen on a public network interface.
 HOST = "127.0.0.1"
-PORT = 8765
+PORT = int(os.environ.get("FINNEST_PORT", "8765"))
 
 # Protect the program from extremely large or accidental request bodies.
 MAX_REQUEST_BYTES = 15 * 1024 * 1024

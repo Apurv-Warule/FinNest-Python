@@ -46,6 +46,8 @@ jobs:
 
       - name: Build React dashboard
         working-directory: frontend
+        env:
+          VITE_PYTHON_API: http://127.0.0.1:8766
         run: npm run build
 
       - name: Package Python backend with dashboard assets

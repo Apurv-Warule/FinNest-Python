@@ -11,7 +11,7 @@ type Space = { id: string; cloudWorkspaceId?: string; cloudVersion?: number; nam
 type Store = { profile: { name: string; email: string } | null; spaces: Space[]; theme: "light" | "dark"; };
 const KEY = "finnest-python-local-v1";
 const OFFLINE_USER_KEY = "finnest-python-last-user";
-const PYTHON_API = "http://127.0.0.1:8765";
+const PYTHON_API = import.meta.env.VITE_PYTHON_API || "http://127.0.0.1:8765";
 const localDate = (d:Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const today = localDate(new Date());
 function monthKeysBetween(start:string,end:string){const out:string[]=[];const a=start.split("-").map(Number),b=end.split("-").map(Number);let y=a[0],m=a[1];for(let i=0;i<24&&(y<b[0]||(y===b[0]&&m<=b[1]));i++){out.push(`${y}-${String(m).padStart(2,"0")}`);m++;if(m===13){m=1;y++;}}return out;}

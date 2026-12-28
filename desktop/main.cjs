@@ -4,8 +4,8 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const APP_URL = "http://127.0.0.1:8765/";
-const HEALTH_URL = "http://127.0.0.1:8765/api/health";
+const APP_URL = "http://127.0.0.1:8766/";
+const HEALTH_URL = "http://127.0.0.1:8766/api/health";
 const appDataDirectory = path.join(app.getPath("appData"), "FinNest");
 app.setPath("userData", appDataDirectory);
 app.setAppUserModelId("com.apurv.finnest");
@@ -85,6 +85,7 @@ async function startBackend() {
       FINNEST_DATA_DIR: dataDirectory,
       FINNEST_LEGACY_DATA_DIR: legacyDataDirectory,
       FINNEST_FRONTEND_DIST: paths.frontendDist,
+      FINNEST_PORT: "8766",
     },
   });
 
@@ -110,11 +111,11 @@ async function startBackend() {
           return;
         }
         throw new Error(
-          "Port 8765 is being used by the old development server. Close the old FinNest backend PowerShell window, then open FinNest again."
+          "FinNest could not load its dashboard from the dedicated desktop port 8766. Restart the desktop app."
         );
       }
     } catch (error) {
-      if (error && String(error.message || error).includes("Port 8765")) {
+      if (error && String(error.message || error).includes("Port 8766")) {
         throw error;
       }
     }
@@ -123,7 +124,7 @@ async function startBackend() {
   }
 
   throw new Error(
-    "FinNest could not start its local service. Check whether another program is already using port 8765, then restart FinNest."
+    "FinNest could not start its local service. Check whether another program is already using port 8766, then restart FinNest."
   );
 }
 
