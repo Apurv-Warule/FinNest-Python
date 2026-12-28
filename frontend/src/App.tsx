@@ -62,6 +62,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
  const space=store.spaces.find(s=>s.id===spaceId)||store.spaces[0]||blankSpace("Personal","Personal");
  useEffect(()=>{storeRef.current=store;localStorage.setItem(storageKey,JSON.stringify({...store,profile:user}));},[store,storageKey,user]);
   // Load local data first, then connect it to the authenticated FinNest cloud account.
+  // If the cloud is unavailable at startup, retry this bootstrap without interrupting local use.
   useEffect(()=>{
     let cancelled=false;
     (async()=>{
