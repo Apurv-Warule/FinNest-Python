@@ -21,7 +21,7 @@ const uid = () => crypto.randomUUID();
 function stableStringify(value:any):string {
   if(Array.isArray(value)) return "["+value.map(stableStringify).join(",")+"]";
   if(value&&typeof value==="object") return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableStringify(value[key])).join(",")+"}";
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? "null";
 }
 function blankSpace(name:string,kind:"Personal"|"Family"):Space { return {id:uid(),name,kind,members:kind==="Personal"?["You"]:["You"],budget:kind==="Personal"?15000:60000,monthlyBudgets:{},categoryBudgets:{},memberBudgets:{},currency:"INR",categories:[...defaults],transactions:[],assets:[],debts:[],bills:[]}; }
 function initial():Store { return {profile:null,spaces:[blankSpace("Personal","Personal")],theme:"light"}; }
