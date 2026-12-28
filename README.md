@@ -26,17 +26,22 @@ All other backend functionality uses Python's standard library. The React + Type
 - Python CSV export endpoint.
 - Pandas and NumPy analytics endpoint.
 
-## Important limitations
+## Local + cloud sync
 
-This is a local learning edition, not an online multi-user service.
+The Python edition is a secure local client for the same FinNest account and cloud workspaces used by the online app.
 
-- The profile screen requests a name and email label only. It is NOT password authentication and does not verify the email. Anyone using this computer can open a profile.
-- Family members are names stored inside one local workspace. Remote invitations and cross-device family sharing are not implemented.
-- The Python server listens on 127.0.0.1 only. Do not expose it to the internet.
-- Automatic backups are stored on the same computer as the main data. They help with accidental edits but do not protect against disk failure or theft. Copy backend/data to another drive regularly.
-- Currency conversion is not implemented. Do not add INR and USD amounts together as if they were the same currency.
+- Sign in with the same verified FinNest account used at https://family-finance-tracker-t4d3.onrender.com.
+- Financial data continues to be saved on this computer in JSON files, with browser recovery copies and local backups.
+- When online, local changes are sent to the authenticated FinNest API and stored in the existing Neon Postgres database.
+- The local app checks for cloud changes every 10 seconds while it is open. Changes made in the online app are pulled into the local copy.
+- If local and cloud data both exist on first connection, the app asks whether to use the cloud copy or upload the local workspaces separately. It does not silently overwrite either set.
+- Workspace updates use server-side version checks. If two devices edit the same workspace before syncing, the app asks which version to keep.
+- Offline edits remain saved locally and are retried automatically when the cloud connection returns.
+- The Python HTTP service listens only on 127.0.0.1. Do not expose it to the public internet.
+- Local snapshots are stored on the same computer. Keep an additional backup on another drive or trusted cloud storage.
+- Currency conversion is not implemented. Do not combine INR and USD amounts as if they were the same currency.
 - No payment gateway or bank integration is included. FinNest records financial activity; it does not move money.
-- The dashboard state is stored as one JSON document per local profile. This is intentionally simple and not designed for many concurrent users.
+
 
 ## Project structure
 
@@ -73,20 +78,23 @@ The API runs at http://127.0.0.1:8765. Test it at http://127.0.0.1:8765/api/heal
        npm install
        npm run dev
 
-Open the Vite URL shown in the terminal (normally http://localhost:5173).
+Open the Vite URL shown in the terminal (normally http://127.0.0.1:5173).
 
-5. Enter a name and email label. Use the same email label next time to open the same local profile. Different email labels create separate local data files.
+5. Sign in with the same verified FinNest account used by the online app. Use that same account on every device you want to sync.
 
-## How the backend works
+## How local + cloud sync works
 
-1. run_server() starts Python's built-in ThreadingHTTPServer.
-2. The browser requests GET /api/state/{email} when a profile opens.
-3. Python converts the email label into a SHA-256 folder key and reads that profile's JSON file.
-4. When dashboard data changes, React sends a PUT request after a short pause.
-5. Python validates the workspace structure and writes a temporary JSON file, then replaces the previous file.
-6. Before an existing state is overwritten, Python checks whether an automatic daily backup is due.
-7. The settings page can create a manual backup, list snapshots and restore a selected snapshot.
-8. The analytics endpoint uses Pandas to group transactions and NumPy for totals and averages.
+1. The React app signs in through the same Neon Auth account as the online FinNest app.
+2. The browser loads the local profile from the Python JSON-file backend first, preserving offline access.
+3. The authenticated browser requests the user's cloud workspaces from the existing FinNest API.
+4. On first connection, if both local and cloud data exist, the user explicitly chooses which dataset to use or whether to upload local workspaces alongside the cloud workspaces.
+5. Local edits are saved to the Python JSON file and browser recovery copy, then sent to the cloud API after a short debounce.
+6. The API checks workspace membership and optimistic version numbers before saving to Neon Postgres.
+7. While the local app is open, it checks for cloud updates every 10 seconds and pulls newer workspace versions.
+8. If a workspace changes on both sides, the app pauses that workspace and asks whether to keep the cloud or local version.
+9. Offline API failures leave the local copy intact and are retried automatically.
+10. The settings page can create a local backup, list snapshots, restore a selected snapshot and export transactions.
+
 
 ## API endpoints
 
