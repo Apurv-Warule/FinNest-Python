@@ -26,6 +26,29 @@ function stableStringify(value:any):string {
 function blankSpace(name:string,kind:"Personal"|"Family"):Space { return {id:uid(),name,kind,members:kind==="Personal"?["You"]:["You"],budget:kind==="Personal"?15000:60000,monthlyBudgets:{},categoryBudgets:{},memberBudgets:{},currency:"INR",categories:[...defaults],transactions:[],assets:[],debts:[],bills:[]}; }
 function initial():Store { return {profile:null,spaces:[blankSpace("Personal","Personal")],theme:"light"}; }
 function read(key=KEY, profile:{name:string;email:string}|null=null):Store { try { const v=localStorage.getItem(key); if(v){const parsed=JSON.parse(v) as Store; if(parsed.spaces?.length){parsed.spaces=parsed.spaces.map(s=>({...s,monthlyBudgets:s.monthlyBudgets||{},categoryBudgets:s.categoryBudgets||{},memberBudgets:s.memberBudgets||{},assets:s.assets||[],debts:s.debts||[],bills:s.bills||[],categories:s.categories||[...defaults],members:s.members||["You"]}));return parsed;}} } catch {} const fresh=initial(); fresh.profile=profile; return fresh; }
+function mergeRecords<T extends {id:string}>(current:T[]=[],legacy:T[]=[]):T[] { const merged=[...current];const ids=new Set(current.map(item=>item.id));for(const item of legacy){if(!ids.has(item.id)){merged.push(item);ids.add(item.id);}}return merged; }
+function collapseLegacyLocalCopies(spaces:Space[]):Space[] {
+  const current=spaces.filter(space=>!space.name.endsWith(" (Local copy)"));
+  const legacy=spaces.filter(space=>space.name.endsWith(" (Local copy)"));
+  for(const copy of legacy){
+    const cleanName=copy.name.replace(/ \(Local copy\)$/,"");
+    const target=current.find(space=>space.kind===copy.kind&&space.name===cleanName)
+      ||(copy.kind==="Personal"?current.find(space=>space.kind==="Personal"):undefined);
+    if(!target){
+      current.push({...copy,name:cleanName,cloudWorkspaceId:undefined,cloudVersion:undefined});
+      continue;
+    }
+    target.transactions=mergeRecords(target.transactions,copy.transactions);
+    target.assets=mergeRecords(target.assets,copy.assets);
+    target.debts=mergeRecords(target.debts,copy.debts);
+    target.bills=mergeRecords(target.bills,copy.bills);
+    target.categories=[...new Set([...target.categories,...copy.categories])];
+    target.monthlyBudgets={...(copy.monthlyBudgets||{}),...(target.monthlyBudgets||{})};
+    target.categoryBudgets={...(copy.categoryBudgets||{}),...(target.categoryBudgets||{})};
+    target.memberBudgets={...(copy.memberBudgets||{}),...(target.memberBudgets||{})};
+  }
+  return current;
+}
 const labels:Record<TxType,string>={expense:"Expense",income:"Income",transfer:"Transfer",saving:"Savings contribution",investment:"Investment",loan:"Loan given"};
 const nav=[["overview","Overview"],["transactions","Transactions"],["reports","Reports"],["budgets","Budgets"],["assets","Savings & investments"],["loans","Loans & debts"],["bills","Bills & subscriptions"],["settings","Workspace settings"]] as const;
 function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:string;name:string;email:string};onSignOut:()=>void}){
@@ -81,11 +104,12 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
         }
       }catch(error){ console.warn("Python backend unavailable; browser recovery copy remains active.",error); }
       if(cancelled)return;
+      localState={...localState,spaces:collapseLegacyLocalCopies(localState.spaces||[])};
       setStore({...localState,profile:user});
       backendReady.current=true;
       try{
         const result=await apiRequest("/api/v1/workspaces");
-        const remote=(result.workspaces||[]).map((item:any)=>({
+        const remote=(result.workspaces||[]).filter((item:any)=>!String(item.name||"").endsWith(" (Local copy)")).map((item:any)=>({
           id:item.id,cloudWorkspaceId:item.id,version:Number(item.version||1),
           space:item.payload?.space?{...item.payload.space,id:item.id,cloudWorkspaceId:item.id,role:item.role}:
             {...blankSpace(item.name,item.kind),id:item.id,cloudWorkspaceId:item.id,role:item.role,currency:item.currency||"INR"}
@@ -212,7 +236,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
       cloudBusy.current=true;
       try{
         const result=await apiRequest("/api/v1/workspaces");
-        const remote=(result.workspaces||[]);
+        const remote=(result.workspaces||[]).filter((item:any)=>!String(item.name||"").endsWith(" (Local copy)"));
         const current=storeRef.current.spaces;
         const next=[...current];
         let changed=false;
