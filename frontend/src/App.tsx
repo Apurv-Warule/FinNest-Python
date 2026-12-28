@@ -96,12 +96,20 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
             return item && Number(item.version||1)>Number(local.cloudVersion||0);
           });
           if(linked&&!cloudAdvanced){
+            const hasLocalChanges=localState.spaces.some((local:Space)=>{
+              const item=remote.find((candidate:any)=>candidate.id===(local.cloudWorkspaceId||local.id));
+              if(!item?.space)return true;
+              const {id:_localId,cloudWorkspaceId:_localCloudId,cloudVersion:_localVersion,role:_localRole,...localData}=local;
+              const {id:_remoteId,cloudWorkspaceId:_remoteCloudId,cloudVersion:_remoteVersion,role:_remoteRole,...remoteData}=item.space;
+              return JSON.stringify(localData)!==JSON.stringify(remoteData);
+            });
             remote.forEach((x:any)=>{cloudVersions.current[x.id]=Number(x.version||1);});
             const spaces=localState.spaces.map((local:Space)=>{
               const item=remote.find((candidate:any)=>candidate.id===(local.cloudWorkspaceId||local.id));
               return {...local,cloudWorkspaceId:item.id,cloudVersion:Number(item.version||1),role:item.role};
             });
-            if(!cancelled){setStore(v=>({...v,profile:user,spaces}));setSpaceId(spaces[0]?.id||"");cloudReady.current=true;setCloudStatus("Connected · syncing this PC");}
+            suppressCloudPush.current=!hasLocalChanges;
+            if(!cancelled){setStore(v=>({...v,profile:user,spaces}));setSpaceId(spaces[0]?.id||"");cloudReady.current=true;setCloudStatus(hasLocalChanges?"Connected · syncing offline changes":"Cloud up to date");}
           }else{
             setSyncChoice({remote});
             setCloudStatus("Choose which version to keep");
@@ -109,6 +117,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
         }else if(remote.length){
           remote.forEach((x:any)=>{cloudVersions.current[x.id]=Number(x.version||1);});
           const spaces=remote.map((x:any)=>({...x.space,cloudWorkspaceId:x.id,cloudVersion:Number(x.version||1)}));
+          suppressCloudPush.current=true;
           setStore(v=>({...v,profile:user,spaces}));
           setSpaceId(spaces[0]?.id||"");
           cloudReady.current=true;
