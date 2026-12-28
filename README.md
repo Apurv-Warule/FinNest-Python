@@ -37,6 +37,7 @@ The Python edition is a secure local client for the same FinNest account and clo
 - If local and cloud data both exist on first connection, the app asks whether to use the cloud copy or upload the local workspaces separately. It does not silently overwrite either set.
 - Workspace updates use server-side version checks. If two devices edit the same workspace before syncing, the app asks which version to keep.
 - Offline edits remain saved locally and are retried automatically when the cloud connection returns.
+- If the cloud is unavailable when the app first opens, it retries account connection automatically every 10 seconds.
 - The Python HTTP service listens only on 127.0.0.1. Do not expose it to the public internet.
 - Local snapshots are stored on the same computer. Keep an additional backup on another drive or trusted cloud storage.
 - Currency conversion is not implemented. Do not combine INR and USD amounts as if they were the same currency.
