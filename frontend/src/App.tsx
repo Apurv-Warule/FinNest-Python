@@ -18,6 +18,11 @@ function monthKeysBetween(start:string,end:string){const out:string[]=[];const a
 const defaults = ["Food","Groceries","Dining","Transport","Fuel","Shopping","Housing","Rent","Utilities","Electricity","Internet","Health","Education","Entertainment","Travel","Personal care","EMI / Loan repayment","Salary","Freelance","Gift","Other"];
 const money = (n:number,c="INR") => new Intl.NumberFormat("en-IN",{style:"currency",currency:c,maximumFractionDigits:2}).format(n||0);
 const uid = () => crypto.randomUUID();
+function stableStringify(value:any):string {
+  if(Array.isArray(value)) return "["+value.map(stableStringify).join(",")+"]";
+  if(value&&typeof value==="object") return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableStringify(value[key])).join(",")+"}";
+  return JSON.stringify(value);
+}
 function blankSpace(name:string,kind:"Personal"|"Family"):Space { return {id:uid(),name,kind,members:kind==="Personal"?["You"]:["You"],budget:kind==="Personal"?15000:60000,monthlyBudgets:{},categoryBudgets:{},memberBudgets:{},currency:"INR",categories:[...defaults],transactions:[],assets:[],debts:[],bills:[]}; }
 function initial():Store { return {profile:null,spaces:[blankSpace("Personal","Personal")],theme:"light"}; }
 function read(key=KEY, profile:{name:string;email:string}|null=null):Store { try { const v=localStorage.getItem(key); if(v){const parsed=JSON.parse(v) as Store; if(parsed.spaces?.length){parsed.spaces=parsed.spaces.map(s=>({...s,monthlyBudgets:s.monthlyBudgets||{},categoryBudgets:s.categoryBudgets||{},memberBudgets:s.memberBudgets||{},assets:s.assets||[],debts:s.debts||[],bills:s.bills||[],categories:s.categories||[...defaults],members:s.members||["You"]}));return parsed;}} } catch {} const fresh=initial(); fresh.profile=profile; return fresh; }
@@ -101,7 +106,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
               if(!item?.space)return true;
               const {id:_localId,cloudWorkspaceId:_localCloudId,cloudVersion:_localVersion,role:_localRole,...localData}=local;
               const {id:_remoteId,cloudWorkspaceId:_remoteCloudId,cloudVersion:_remoteVersion,role:_remoteRole,...remoteData}=item.space;
-              return JSON.stringify(localData)!==JSON.stringify(remoteData);
+              return stableStringify(localData)!==stableStringify(remoteData);
             });
             remote.forEach((x:any)=>{cloudVersions.current[x.id]=Number(x.version||1);});
             const spaces=localState.spaces.map((local:Space)=>{
