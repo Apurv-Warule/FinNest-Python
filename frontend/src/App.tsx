@@ -42,7 +42,7 @@ function collapseLegacyLocalCopies(spaces:Space[]):Space[] {
     target.assets=mergeRecords(target.assets,copy.assets);
     target.debts=mergeRecords(target.debts,copy.debts);
     target.bills=mergeRecords(target.bills,copy.bills);
-    target.categories=[...new Set([...target.categories,...copy.categories])];
+    target.categories=[...new Set([...(target.categories||defaults),...(copy.categories||[])])];
     target.monthlyBudgets={...(copy.monthlyBudgets||{}),...(target.monthlyBudgets||{})};
     target.categoryBudgets={...(copy.categoryBudgets||{}),...(target.categoryBudgets||{})};
     target.memberBudgets={...(copy.memberBudgets||{}),...(target.memberBudgets||{})};
