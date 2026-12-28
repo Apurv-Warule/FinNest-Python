@@ -32,6 +32,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
  const cloudVersions=useRef<Record<string,number>>({});
  const storeRef=useRef(store);
  const [cloudStatus,setCloudStatus]=useState("Connecting cloud…");
+ const [cloudRetry,setCloudRetry]=useState(0);
  const [syncChoice,setSyncChoice]=useState<{remote:any[]}|null>(null);
  const [syncConflict,setSyncConflict]=useState<any|null>(null);
  const [spaceId,setSpaceId]=useState(()=>store.spaces[0]?.id||"");
@@ -108,11 +109,11 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
           if(!cancelled){suppressCloudPush.current=true;setStore(v=>({...v,profile:user,spaces:uploaded}));cloudReady.current=true;setCloudStatus("Synced to cloud");}
         }
       }catch(error){
-        if(!cancelled){cloudReady.current=false;setCloudStatus("Offline · local data safe");console.warn("Cloud sync unavailable; continuing locally.",error);}
+        if(!cancelled){cloudReady.current=false;setCloudStatus("Offline · local data safe");console.warn("Cloud sync unavailable; continuing locally.",error);window.setTimeout(()=>{if(!cancelled)setCloudRetry(v=>v+1);},10000);}
       }
     })();
     return()=>{cancelled=true;};
-  },[storageKey,user.id]);
+  },[storageKey,user.id,cloudRetry]);
   // Debounce saves so quick changes become one write to disk.
   useEffect(()=>{
     if(!backendReady.current) return;
