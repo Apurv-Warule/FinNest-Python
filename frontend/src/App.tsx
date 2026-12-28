@@ -99,7 +99,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
         }else{
           const uploaded:Space[]=[];
           for(const local of (localState.spaces||[])){
-            const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:local.name,kind:local.kind,currency:local.currency||"INR"})});
+            const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:local.name,kind:local.kind,currency:local.currency||"INR",allow_duplicate_personal:true})});
             const remoteId=created.id;
             const saved=await apiRequest("/api/v1/workspaces/"+remoteId+"/state",{method:"PUT",body:JSON.stringify({expected_version:Number(created.version||1),payload:{space:{...local,id:remoteId}}})});
             cloudVersions.current[remoteId]=Number(saved.version||2);
@@ -137,7 +137,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
           let cloudId=local.cloudWorkspaceId||local.id;
           let version=cloudVersions.current[cloudId];
           if(!version){
-            const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:local.name,kind:local.kind,currency:local.currency||"INR"})});
+            const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:local.name,kind:local.kind,currency:local.currency||"INR",allow_duplicate_personal:true})});
             cloudId=created.id;version=Number(created.version||1);
             const mapped={...local,cloudWorkspaceId:cloudId};
             suppressCloudPush.current=true;
@@ -209,7 +209,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
     try{
       const additions:Space[]=[];
       for(const local of storeRef.current.spaces){
-        const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:local.name,kind:local.kind,currency:local.currency||"INR"})});
+        const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:local.name,kind:local.kind,currency:local.currency||"INR",allow_duplicate_personal:true})});
         const remoteId=created.id;
         const saved=await apiRequest("/api/v1/workspaces/"+remoteId+"/state",{method:"PUT",body:JSON.stringify({expected_version:Number(created.version||1),payload:{space:{...local,id:remoteId}}})});
         cloudVersions.current[remoteId]=Number(saved.version||2);
