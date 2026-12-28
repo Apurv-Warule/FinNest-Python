@@ -7,7 +7,7 @@ type Tx = { id: string; title: string; type: TxType; category: string; amount: n
 type Asset = { id: string; name: string; kind: "Savings" | "Investment"; amount: number; institution: string; note: string; };
 type Debt = { id: string; name: string; person: string; principal: number; outstanding: number; due: string; note: string; };
 type Bill = { id: string; name: string; amount: number; due: string; frequency: string; paid: boolean; };
-type Space = { id: string; cloudWorkspaceId?: string; name: string; kind: "Personal" | "Family"; role?: "owner" | "member"; members: string[]; budget: number; monthlyBudgets?: Record<string,number>; categoryBudgets: Record<string,number>; memberBudgets: Record<string,number>; currency: string; categories: string[]; transactions: Tx[]; assets: Asset[]; debts: Debt[]; bills: Bill[]; };
+type Space = { id: string; cloudWorkspaceId?: string; cloudVersion?: number; name: string; kind: "Personal" | "Family"; role?: "owner" | "member"; members: string[]; budget: number; monthlyBudgets?: Record<string,number>; categoryBudgets: Record<string,number>; memberBudgets: Record<string,number>; currency: string; categories: string[]; transactions: Tx[]; assets: Asset[]; debts: Debt[]; bills: Bill[]; };
 type Store = { profile: { name: string; email: string } | null; spaces: Space[]; theme: "light" | "dark"; };
 const KEY = "finnest-python-local-v1";
 const PYTHON_API = "http://127.0.0.1:8765";
@@ -89,11 +89,25 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
           Object.keys(x.monthlyBudgets||{}).length||Object.keys(x.categoryBudgets||{}).length||Object.keys(x.memberBudgets||{}).length
         ));
         if(remote.length&&localHasData){
-          setSyncChoice({remote});
-          setCloudStatus("Choose initial sync");
+          const linked=localState.spaces.every((local:Space)=>remote.some((item:any)=>item.id===(local.cloudWorkspaceId||local.id)));
+          const cloudAdvanced=localState.spaces.some((local:Space)=>{
+            const item=remote.find((candidate:any)=>candidate.id===(local.cloudWorkspaceId||local.id));
+            return item && Number(item.version||1)>Number(local.cloudVersion||0);
+          });
+          if(linked&&!cloudAdvanced){
+            remote.forEach((x:any)=>{cloudVersions.current[x.id]=Number(x.version||1);});
+            const spaces=localState.spaces.map((local:Space)=>{
+              const item=remote.find((candidate:any)=>candidate.id===(local.cloudWorkspaceId||local.id));
+              return {...local,cloudWorkspaceId:item.id,cloudVersion:Number(item.version||1),role:item.role};
+            });
+            if(!cancelled){setStore(v=>({...v,profile:user,spaces}));setSpaceId(spaces[0]?.id||"");cloudReady.current=true;setCloudStatus("Connected · syncing this PC");}
+          }else{
+            setSyncChoice({remote});
+            setCloudStatus("Choose which version to keep");
+          }
         }else if(remote.length){
-          remote.forEach((x:any)=>{cloudVersions.current[x.id]=x.version;});
-          const spaces=remote.map((x:any)=>x.space);
+          remote.forEach((x:any)=>{cloudVersions.current[x.id]=Number(x.version||1);});
+          const spaces=remote.map((x:any)=>({...x.space,cloudWorkspaceId:x.id,cloudVersion:Number(x.version||1)}));
           setStore(v=>({...v,profile:user,spaces}));
           setSpaceId(spaces[0]?.id||"");
           cloudReady.current=true;
@@ -105,7 +119,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
             const remoteId=created.id;
             const saved=await apiRequest("/api/v1/workspaces/"+remoteId+"/state",{method:"PUT",body:JSON.stringify({expected_version:Number(created.version||1),payload:{space:{...local,id:remoteId}}})});
             cloudVersions.current[remoteId]=Number(saved.version||2);
-            uploaded.push({...local,cloudWorkspaceId:remoteId});
+            uploaded.push({...local,cloudWorkspaceId:remoteId,cloudVersion:Number(saved.version||2)});
           }
           if(!cancelled){suppressCloudPush.current=true;setStore(v=>({...v,profile:user,spaces:uploaded}));cloudReady.current=true;setCloudStatus("Synced to cloud");}
         }
@@ -188,7 +202,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
           }else if(version>known){
             const state=await apiRequest("/api/v1/workspaces/"+item.id+"/state");
             if(state.payload?.space){
-              next[index]={...state.payload.space,id:next[index].id,cloudWorkspaceId:item.id,role:item.role};
+              next[index]={...state.payload.space,id:next[index].id,cloudWorkspaceId:item.id,cloudVersion:Number(state.version||version),role:item.role};
               cloudVersions.current[item.id]=Number(state.version||version);changed=true;
             }
           }
@@ -201,29 +215,43 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
   },[syncChoice,syncConflict]);
   async function chooseCloudData(){
     if(!syncChoice)return;
-    const spaces=syncChoice.remote.map((x:any)=>x.space);
-    syncChoice.remote.forEach((x:any)=>{cloudVersions.current[x.id]=x.version;});
+    const spaces=syncChoice.remote.map((x:any)=>({...x.space,cloudWorkspaceId:x.id,cloudVersion:Number(x.version||1)}));
+    syncChoice.remote.forEach((x:any)=>{cloudVersions.current[x.id]=Number(x.version||1);});
     suppressCloudPush.current=true;setStore(v=>({...v,profile:user,spaces}));setSpaceId(spaces[0]?.id||"");
     setSyncChoice(null);cloudReady.current=true;setCloudStatus("Cloud connected");
   }
   async function uploadLocalData(){
     if(!syncChoice)return;
     try{
-      const additions:Space[]=[];
+      const mapped:Space[]=[];
+      const usedRemoteIds=new Set<string>();
       for(const local of storeRef.current.spaces){
-        const importedName=local.name+" (Local copy)";
-        const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:importedName,kind:local.kind,currency:local.currency||"INR",allow_duplicate_personal:true})});
-        const remoteId=created.id;
-        const importedSpace={...local,id:remoteId,name:importedName};
-        const saved=await apiRequest("/api/v1/workspaces/"+remoteId+"/state",{method:"PUT",body:JSON.stringify({expected_version:Number(created.version||1),payload:{space:importedSpace}})});
-        cloudVersions.current[remoteId]=Number(saved.version||2);
-        additions.push({...local,name:importedName,cloudWorkspaceId:remoteId});
+        const existing=syncChoice.remote.find((item:any)=>
+          item.id===(local.cloudWorkspaceId||local.id) ||
+          (local.kind==="Personal"&&item.kind==="Personal") ||
+          (item.kind===local.kind&&item.name===local.name)
+        );
+        let remoteId:string;
+        let expectedVersion:number;
+        let role:string|undefined;
+        if(existing){
+          remoteId=existing.id;expectedVersion=Number(existing.version||1);role=existing.role;usedRemoteIds.add(remoteId);
+        }else{
+          const created=await apiRequest("/api/v1/workspaces",{method:"POST",body:JSON.stringify({name:local.name,kind:local.kind,currency:local.currency||"INR",allow_duplicate_personal:true})});
+          remoteId=created.id;expectedVersion=Number(created.version||1);role=created.role;
+        }
+        const saved=await apiRequest("/api/v1/workspaces/"+remoteId+"/state",{method:"PUT",body:JSON.stringify({expected_version:expectedVersion,payload:{space:{...local,id:remoteId}}})});
+        const version=Number(saved.version||expectedVersion+1);
+        cloudVersions.current[remoteId]=version;
+        mapped.push({...local,id:remoteId,cloudWorkspaceId:remoteId,cloudVersion:version,role:role as any});
       }
-      const combined=[...syncChoice.remote.map((x:any)=>x.space),...additions];
-      syncChoice.remote.forEach((x:any)=>{cloudVersions.current[x.id]=x.version;});
-      suppressCloudPush.current=true;setStore(v=>({...v,profile:user,spaces:combined}));
-      setSyncChoice(null);cloudReady.current=true;setCloudStatus("Both data sets connected");
-    }catch(error){notify(error instanceof Error?error.message:"Could not upload local data");}
+      const untouched=syncChoice.remote.filter((item:any)=>!usedRemoteIds.has(item.id))
+        .map((item:any)=>({...item.space,cloudWorkspaceId:item.id,cloudVersion:Number(item.version||1),role:item.role}));
+      suppressCloudPush.current=true;
+      setStore(v=>({...v,profile:user,spaces:[...mapped,...untouched]}));
+      setSpaceId(mapped[0]?.id||untouched[0]?.id||"");
+      setSyncChoice(null);cloudReady.current=true;setCloudStatus("This PC synced to cloud");
+    }catch(error){notify(error instanceof Error?error.message:"Could not sync this PC's data");}
   }
   function resolveConflict(choice:"cloud"|"local"){
     if(!syncConflict)return;
@@ -270,7 +298,7 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
  <aside className="sidebar"><a className="brand" href="#" onClick={e=>{e.preventDefault();setPage("overview")}}><span className="logo">f</span><b>fin<span>nest</span></b></a><div className="side-label">WORKSPACES</div>{store.spaces.map(s=><button key={s.id} className={"space-choice "+(s.id===space.id?"active":"")} onClick={()=>{setSpaceId(s.id);setPage("overview")}}><span className="space-avatar">{s.kind==="Family"?"⌂":"◉"}</span><span><b>{s.name}</b><small>{s.kind==="Family"?"Shared workspace":"Private workspace"}</small></span></button>)}<button className="add-space" onClick={()=>{setSpaceForm({name:"",kind:"Family"});setModal("space")}}>＋ Create workspace</button><div className="side-label section-label">FINANCES</div><nav>{nav.map(([id,label])=><button key={id} className={page===id?"current":""} onClick={()=>setPage(id)}><span>{({"overview":"◫","transactions":"↕","reports":"▥","budgets":"◎","assets":"◈","loans":"↗","bills":"◷","settings":"⚙"} as Record<string,string>)[id]}</span>{label}</button>)}</nav><div className="side-bottom"><div className="privacy-card"><b>Private by default</b><small>Saved on this computer by the Python service. Not synced online.</small></div><button className="profile-button" onClick={()=>{setProfileForm(store.profile||{name:"",email:""});setModal("profile")}}><span className="profile-avatar">{store.profile.name.slice(0,1).toUpperCase()}</span><span><b>{store.profile.name}</b><small>{store.profile.email}</small></span><span className="more">•••</span></button><button className="add-space" onClick={onSignOut}>↪ Sign out</button></div></aside>
  <main className="main-area"><header className="topbar"><div><span className="muted">Workspace</span><span className="slash">/</span><b>{space.name}</b></div><div className="top-controls"><span className="local-status"><i/> {cloudStatus.toUpperCase()}</span><button className="theme-toggle" title="Toggle dark mode" onClick={()=>setStore(v=>({...v,theme:v.theme==="dark"?"light":"dark"}))}>{store.theme==="dark"?"☀":"☾"}</button><button className="primary" onClick={()=>openTx()}>＋ Add transaction</button></div></header>
  <div className="content"><div className="notice"><b>Local + cloud sync</b><span> Your data is saved on this computer and securely synced to your FinNest account when online. Offline edits queue locally and retry automatically.</span></div>
- {syncChoice&&<div className="notice"><b>Where should your existing data go?</b><span> We found data on this computer and in your cloud account. Choose how to connect them. Nothing is deleted by either choice.</span><div className="dialog-actions"><button className="secondary" onClick={()=>void chooseCloudData()}>Use cloud data on this PC</button><button className="primary" onClick={()=>void uploadLocalData()}>Keep both · upload local as separate workspaces</button></div></div>}
+ {syncChoice&&<div className="notice"><b>Where should your existing data go?</b><span> We found saved data on this computer and in your cloud account. Choose which version should be kept. Syncing this PC uploads into the matching cloud workspace; it does not create a separate local-copy workspace.</span><div className="dialog-actions"><button className="secondary" onClick={()=>void chooseCloudData()}>Use cloud version on this PC</button><button className="primary" onClick={()=>void uploadLocalData()}>Use this PC's data · sync to cloud</button></div></div>}
  {syncConflict&&<div className="notice"><b>This workspace changed in two places.</b><span> Choose which version to keep. Your local backup remains available.</span><div className="dialog-actions"><button className="secondary" onClick={()=>resolveConflict("cloud")}>Use cloud version</button><button className="primary" onClick={()=>resolveConflict("local")}>Keep this PC's version</button></div></div>}
  <div className="heading-row"><div><p className="eyebrow">{space.kind==="Family"?"HOUSEHOLD FINANCES":"PERSONAL FINANCES"}</p><h1>{page==="overview"?"Your money, clearly.":nav.find(x=>x[0]===page)?.[1]}</h1><p className="subheading">{page==="overview"?"A calm view of what came in, went out, and what you're building.": "Manage "+(nav.find(x=>x[0]===page)?.[1].toLowerCase()||"your finances")+" in "+space.name+"."}</p></div><div className="date-pill"><button className="month-step" onClick={()=>{const d=new Date(month+"-01T12:00:00");d.setMonth(d.getMonth()-1);setMonth(d.toISOString().slice(0,7))}} aria-label="Previous month">‹</button><input aria-label="Dashboard month" type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="month-step" onClick={()=>{const d=new Date(month+"-01T12:00:00");d.setMonth(d.getMonth()+1);setMonth(d.toISOString().slice(0,7))}} aria-label="Next month">›</button></div></div>
  {page==="overview"&&<><section className="overview-section"><div className="section-heading"><div><p className="eyebrow">01 · MONTHLY BUDGET</p><h2>Your monthly picture</h2><p>Budget, spending and what remains for {new Date(month+"-01T12:00:00").toLocaleDateString("en-IN",{month:"long",year:"numeric"})}.</p></div></div><section className="metric-grid"><Metric label="Monthly budget" value={money(monthlyBudget,space.currency)} detail="Your planned limit" tone="blue"/><Metric label="Total spent" value={money(expense,space.currency)} detail="Expenses in selected month" tone="rose"/><Metric label="Budget remaining" value={money(remaining,space.currency)} detail={remaining<0?"Over this month’s limit":"Available in this month’s budget"} tone="green"/><Metric label="Net cash flow" value={money(balance,space.currency)} detail="Actual income less recorded outflows; budgets excluded" tone={balance<0?"rose":"green"}/></section></section><section className="overview-section"><div className="section-heading"><div><p className="eyebrow">02 · SAVINGS</p><h2>What you're building</h2><p>Track contributions and the value of your savings and investments.</p></div><button className="link-btn" onClick={()=>setPage("assets")}>View savings ↗</button></div><section className="metric-grid three-metrics"><Metric label="Total saved & invested" value={money(assetsTotal,space.currency)} detail={space.assets.length+" tracked assets"} tone="green"/><Metric label="Savings this month" value={money(saved,space.currency)} detail="Savings contributions" tone="blue"/><Metric label="Invested this month" value={money(invested,space.currency)} detail="Investment contributions" tone="violet"/></section></section><section className="overview-section"><div className="section-heading"><div><p className="eyebrow">03 · LOANS & BILLS</p><h2>Commitments to keep in view</h2><p>Outstanding balances, EMIs paid and upcoming payments.</p></div></div><section className="metric-grid three-metrics"><Metric label="Outstanding loans" value={money(debtTotal,space.currency)} detail={space.debts.length+" loan records"} tone="amber"/><Metric label="Loan EMIs paid" value={money(emiPaid,space.currency)} detail="Expenses labelled EMI / loan repayment" tone="rose"/><Metric label="Unpaid bills" value={String(space.bills.filter(b=>!b.paid).length)} detail="Bills and subscriptions to follow up" tone="violet"/></section></section><section className="panel report-preview"><div className="panel-title"><div><p className="eyebrow">REPORTS</p><h2>Spending, saving & EMIs</h2><p>Compare monthly totals over a date range.</p></div><button className="link-btn" onClick={()=>setPage("reports")}>Open reports ↗</button></div><div className="report-legend"><span><i className="spend-color"/> Spending</span><span><i className="save-color"/> Savings</span><span><i className="emi-color"/> Loan EMIs</span></div><div className="report-chart">{reportMonths.map(x=><div className="report-month" key={x.key}><div className="report-bars"><i className="spend-color" title={"Spending "+money(x.spending,space.currency)} style={{height:Math.max(2,x.spending/reportMax*100)+"%"}}/><i className="save-color" title={"Savings "+money(x.saving,space.currency)} style={{height:Math.max(2,x.saving/reportMax*100)+"%"}}/><i className="emi-color" title={"EMIs "+money(x.emi,space.currency)} style={{height:Math.max(2,x.emi/reportMax*100)+"%"}}/></div><small>{new Date(x.key+"-01T12:00:00").toLocaleDateString("en-IN",{month:"short",year:"2-digit"})}</small></div>)}</div></section><section className="two-col"><article className="panel"><div className="panel-title"><div><h2>Spending by category</h2><p>Selected month · expenses only</p></div><button className="link-btn" onClick={()=>setPage("transactions")}>All transactions ↗</button></div>{space.categories.filter(c=>c!=="Salary").map(c=>({c,n:monthTx.filter(t=>t.type==="expense"&&t.category===c).reduce((a,t)=>a+t.amount,0)})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n).slice(0,7).map(x=><div className="bar-row" key={x.c}><span>{x.c}</span><div className="bar"><i style={{width:Math.max(3,x.n/Math.max(1,expense)*100)+"%"}}/></div><b>{money(x.n,space.currency)}</b></div>)}{expense===0&&<Empty text="No expenses in this month. Add your first transaction."/>}</article><article className="panel"><div className="panel-title"><div><h2>Budget progress</h2><p>Budget alerts never block transactions.</p></div><button className="link-btn" onClick={()=>setPage("budgets")}>Edit budget</button></div><div className="budget-total">{money(expense,space.currency)}<small> / {money(monthlyBudget,space.currency)}</small></div><div className="progress"><i className={expense>monthlyBudget?"over":""} style={{width:Math.min(100,expense/Math.max(1,monthlyBudget)*100)+"%"}}/></div><p className="budget-hint">{remaining<0?"Over budget by "+money(-remaining,space.currency):money(remaining,space.currency)+" left to spend"}</p><div className="budget-alerts">{[75,90,100].map(n=><span className={expense/Math.max(1,monthlyBudget)*100>=n?"reached":""} key={n}>{n}% {expense/Math.max(1,monthlyBudget)*100>=n?"reached":"checkpoint"}</span>)}</div></article></section><section className="panel"><div className="panel-title"><div><h2>Recent activity</h2><p>Your latest transactions</p></div><button className="link-btn" onClick={()=>setPage("transactions")}>View all ↗</button></div><TxTable items={txs.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6)} currency={space.currency} onOpen={setSelected} onEdit={openTx} onDelete={id=>updateSpace(s=>({...s,transactions:s.transactions.filter(t=>t.id!==id)}))}/></section></>}
