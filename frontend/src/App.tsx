@@ -166,9 +166,8 @@ function FinanceApp({storageKey,user,onSignOut}:{storageKey:string;user:{id:stri
 
   // Pull edits made in the online app while this local app is open.
   useEffect(()=>{
-    if(!cloudReady.current)return;
     const timer=window.setInterval(async()=>{
-      if(cloudBusy.current||cloudDirty.current||syncChoice||syncConflict)return;
+      if(!cloudReady.current||cloudBusy.current||cloudDirty.current||syncChoice||syncConflict)return;
       cloudBusy.current=true;
       try{
         const result=await apiRequest("/api/v1/workspaces");
